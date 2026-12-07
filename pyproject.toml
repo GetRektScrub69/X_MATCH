@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xmatch-gate"
+version = "0.1.0"
+description = "Asymmetric True Time sparse routing gate and fused Triton SRAM kernel for LLM KV-cache pruning."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Samson Kane Nolan" }
+]
+keywords = ["llm", "kv-cache", "sparse-attention", "triton", "pytorch", "pruning"]
+dependencies = [
+    "numpy>=1.24.0"
+]
+
+[project.optional-dependencies]
+gpu = [
+    "torch>=2.1.0",
+    "triton>=2.1.0"
+]
+llm = [
+    "torch>=2.1.0",
+    "triton>=2.1.0",
+    "transformers>=4.38.0",
+    "sentence-transformers>=2.5.0"
+]
+
+[tool.setuptools.packages.find]
+include = ["xmatch_gate*"]
