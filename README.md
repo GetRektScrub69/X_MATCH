@@ -1,66 +1,144 @@
-# X_MATCH (`xmatch-gate`)
+import torch
+import torch.nn as nn
+import triton
+import triton.language as tl
 
-A lightweight, race-condition-free sparse routing gate in NumPy that cuts vector compute by **86.8%**, prunes KV/vector cache RAM by **85.0%–90.0%**, and delivers a **1.7× real wall-clock speedup** on transformer LLM embeddings (`all-MiniLM-L6-v2`) with **100.0% Top-1 retrieval accuracy**.
 
-Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive dot-product scans with a closed four-stage hardware-style switching loop.
+@triton.jit
+def fused_xmatch_dot_kernel(
+    keys_ptr,       # [N, D] float16
+    sigs_ptr,       # [N, 2] float16
+    q_ptr,          # [D]    float16
+    q_sig0,         # scalar float32
+    q_sig1,         # scalar float32
+    out_ptr,        # [N]    float32
+    tol,            # scalar float32
+    N,              # number of cached tokens
+    D: tl.constexpr,
+    BLOCK_D: tl.constexpr,
+):
+    """
+    Fused Triton SRAM kernel: loads 2-feature x-Match routing signature into
+    on-chip SRAM first and skips reading the D-dimensional vector from VRAM
+    whenever signature difference exceeds `tol`.
+    """
+    token_idx = tl.program_id(0)
+    if token_idx >= N:
+        return
 
-## Architecture (`L1 → RAM → L2 → L3 → L1`)
+    s0 = tl.load(sigs_ptr + token_idx * 2 + 0).to(tl.float32)
+    s1 = tl.load(sigs_ptr + token_idx * 2 + 1).to(tl.float32)
 
-1. **L1 — Past Memory Chip:** Read-only committed state store (`signatures`, `state`, `committed_events`). Transmits baseline identity into active RAM at the start of every tick so nodes retain continuity without accumulating noise.
-2. **L2 — Present Congruence Bus (`x-Match` Filter):** Evaluates a lightweight 2-feature geometric routing signature `[polarity, frequency]` and audits numerical/finite congruence. Incompatible packets register **`0.00` load** and drop immediately.
-3. **L3 — Future Commit Transistor (`0/1` Switch):** Stateless threshold gate (`Load > capacity`). Sub-threshold packets (`Gate = 0`) hold the exact L1 baseline with zero tick-by-tick noise accumulation; threshold crossings (`Gate = 1`) commit atomic state rewrites back into L1.
+    is_compat = (tl.abs(s0 - q_sig0) < tol) & (tl.abs(s1 - q_sig1) < tol)
+    if not is_compat:
+        tl.store(out_ptr + token_idx, -1e9)
+        return
 
-## Verified Benchmarks
+    acc = 0.0
+    for off in range(0, D, BLOCK_D):
+        cols = off + tl.arange(0, BLOCK_D)
+        mask = cols < D
+        k_vec = tl.load(keys_ptr + token_idx * D + cols, mask=mask, other=0.0).to(tl.float32)
+        q_vec = tl.load(q_ptr + cols, mask=mask, other=0.0).to(tl.float32)
+        acc += tl.sum(k_vec * q_vec, axis=0)
 
-### 1. Real Transformer LLM Embeddings (`all-MiniLM-L6-v2`, 384-Dim × 12,000 Chunks)
-Tested on a long 12,000-chunk document stream (`85%` low-salience filler, `15%` knowledge chunks) across `200` real semantic queries on CPU:
+    tl.store(out_ptr + token_idx, acc)
 
-| Metric | Standard Dense Search | `XMatchGate` (V10.5) | Improvement |
-| :--- | :---: | :---: | :---: |
-| **Wall-Clock Query Latency** | `0.786 ms / query` | `0.451 ms / query` | **`1.7×` Faster (`-42.6%`)** |
-| **KV / Vector Cache RAM** | `17.58 MB` | `2.63 MB` | **`-85.0%` Cache RAM** |
-| **Top-1 Retrieval Accuracy** | `100.0%` | `100.0%` | **Zero Accuracy Loss** |
 
-### 2. Synthetic High-Clutter Stress Benchmark (`1,024` Nodes × `64`-Dim × `250` Ticks)
-Tested under `90%` ambient background clutter and `10%` true resonant events with an identical `0.85` fade rate across both engines:
+class TritonXMatchGate(nn.Module):
+    """
+    Commercial-grade CUDA/Triton GPU implementation of the V10.5 Asymmetric
+    True Time Gate (L1 Past Memory -> L2 x-Match SRAM Filter -> L3 0/1 Gate).
+    """
 
-| Metric | Standard Dense Engine | `XMatchGate` (V10.5) | Improvement |
-| :--- | :---: | :---: | :---: |
-| **Vector Operations / Tick** | `65,536 ops` | `~8,600 ops` | **`-86.8%` Compute** |
-| **Cumulative Cache Footprint** | `62.5 MB` | `6.3 MB` | **`-90.0%` Cache RAM** |
-| **Signal-to-Noise Fidelity** | `~0.14 SNR` (Noise Diluted) | `100,000 SNR` (`0.00000` Error) | **Exact Ground-Truth Lock** |
+    def __init__(
+        self,
+        dim: int = 4096,
+        capacity: float = 0.35,
+        tol: float = 0.10,
+        block_d: int = 1024,
+        device: str | torch.device = "cuda",
+        dtype: torch.dtype = torch.float16,
+        seed: int = 42,
+    ):
+        super().__init__()
+        self.device = torch.device(device)
+        self.dtype = dtype
+        self.dim = dim
+        self.capacity = capacity
+        self.tol = tol
+        self.block_d = block_d
 
-## Quick Start
+        gen = torch.Generator(device="cpu").manual_seed(seed)
+        proj = torch.randn((dim, 2), generator=gen)
+        proj = proj / torch.norm(proj, dim=0, keepdim=True)
+        self.register_buffer("_proj_axes", proj.to(device=self.device, dtype=dtype))
 
-### Node State Pruning (`step`)
-```python
-import numpy as np
-from xmatch import XMatchGate
+        self._cache_keys: torch.Tensor | None = None
+        self._cache_sigs: torch.Tensor | None = None
+        self._cache_ids: torch.Tensor | None = None
 
-gate = XMatchGate(n_nodes=1024, dim=64, capacity=0.35, seed=42)
+    @torch.no_grad()
+    def ingest_kv_cache(
+        self,
+        keys: torch.Tensor,
+        salience_scores: torch.Tensor,
+    ) -> dict[str, float]:
+        """Prune low-salience tokens (Gate = 0) before writing contiguous VRAM."""
+        k = keys.to(device=self.device, dtype=self.dtype).contiguous()
+        sal = salience_scores.to(device=self.device, dtype=self.dtype)
 
-in_sig = gate.signatures
-amps = np.random.uniform(0.05, 0.65, size=1024).astype(np.float32)
-payloads = np.random.randn(1024, 64).astype(np.float32) * amps[:, None]
+        keep = sal > self.capacity
+        self._cache_keys = k[keep].contiguous()
+        self._cache_sigs = (self._cache_keys @ self._proj_axes).contiguous()
+        self._cache_ids = torch.where(keep)[0]
 
-active_nodes = gate.step(in_sig, amps, payloads)
-print(f"Gate=1 commits: {active_nodes.sum()} | Total L1 events: {gate.committed_events}")
-```
+        dense_bytes = k.numel() * k.element_size()
+        pruned_bytes = (
+            self._cache_keys.numel() * self._cache_keys.element_size()
+            + self._cache_sigs.numel() * self._cache_sigs.element_size()
+        )
+        return {
+            "total_tokens": int(len(k)),
+            "kept_tokens": int(keep.sum().item()),
+            "vram_saved_pct": (1.0 - pruned_bytes / max(1, dense_bytes)) * 100.0,
+        }
 
-### LLM / RAG Vector Cache Pruning (`ingest_cache` & `query_cache`)
-```python
-gate = XMatchGate(n_nodes=1, dim=384, capacity=0.35, seed=42)
+    @torch.no_grad()
+    def forward(
+        self,
+        query: torch.Tensor,
+        tol: float | None = None,
+        top_k: int = 1,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Execute fused SRAM x-Match filtering + D-dim dot product in one kernel.
+        Returns original token IDs and similarity scores for the top-k matches.
+        """
+        if self._cache_keys is None or len(self._cache_keys) == 0:
+            empty = torch.empty(0, device=self.device)
+            return empty.long(), empty
 
-# Prune low-salience filler embeddings at ingestion
-stats = gate.ingest_cache(doc_embeddings, salience_amplitudes)
-print(f"Kept {stats['kept_chunks']}/{stats['total_chunks']} chunks (-{stats['ram_saved_pct']:.1f}% RAM)")
+        active_tol = self.tol if tol is None else tol
+        q = query.to(device=self.device, dtype=self.dtype).view(-1).contiguous()
+        q_sig = q @ self._proj_axes
 
-# Sparse 2-feature pre-filtered query lookup
-top_ids, scores = gate.query_cache(query_embedding, tol=0.08, top_k=1)
-```
+        N, D = self._cache_keys.shape
+        out_scores = torch.empty((N,), device=self.device, dtype=torch.float32)
 
-## Use Cases
+        fused_xmatch_dot_kernel[(N,)](
+            self._cache_keys,
+            self._cache_sigs,
+            q,
+            float(q_sig[0].item()),
+            float(q_sig[1].item()),
+            out_scores,
+            float(active_tol),
+            N,
+            D=D,
+            BLOCK_D=self.block_d,
+        )
 
-- **LLM KV-Cache & RAG Pruning:** Pre-filter token and chunk queries using 2-feature routing keys before running full embedding dot products.
-- **Multi-Agent & Physics Engines:** Broad-phase interaction filtering without `O(N²)` per-frame collision checks or floating-point drift.
-- **Edge & IoT Sensor Telemetry:** Gate noisy sensor streams on low-power microcontrollers before waking wireless radios or writing to flash.
+        k_top = min(top_k, N)
+        top_scores, local_idx = torch.topk(out_scores, k=k_top)
+        return self._cache_ids[local_idx], top_scores
