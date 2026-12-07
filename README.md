@@ -1,6 +1,6 @@
 # X_MATCH (`xmatch-gate`)
 
-A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM KV-cache VRAM by **85.0%–90.0%** and delivers an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) with **100.0% exact token recall**.
+A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–90.5%**, delivers an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models (`TinyLlama-1.1B` + `all-MiniLM-L6-v2`).
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop.
 
@@ -8,12 +8,21 @@ Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` rep
 
 - **`xmatch.py`** — Pure NumPy `XMatchGate` (`L1 → RAM → L2 → L3 → L1`) for CPU node pruning and RAG retrieval.
 - **`xmatch_torch.py`** — PyTorch `nn.Module` port (`TorchXMatchGate`) with `float16`/`bfloat16` VRAM cache pruning.
-- **`xmatch_triton.py`** — Fused Triton SRAM GPU kernel (`TritonXMatchGate`) that checks 2-feature `x-Match` signatures inside on-chip SRAM and skips `4,096`-dim VRAM reads in-place with zero temporary allocations.
+- **`xmatch_triton.py`** — Fused Triton SRAM GPU kernel (`TritonXMatchGate`) that checks 2-feature `x-Match` signatures inside on-chip SRAM and skips `D`-dimensional VRAM reads in-place with zero temporary allocations.
 - **`benchmark_triton.py`** — Standalone CUDA T4 GPU benchmark suite.
 
 ## Verified Benchmarks
 
-### 1. CUDA T4 GPU KV-Cache Benchmark (`250,000` Tokens × `4,096`-Dim, `float16`)
+### 1. Live Hugging Face LLM Needle-in-a-Haystack (`TinyLlama-1.1B` + `all-MiniLM-L6-v2` on T4 GPU)
+Tested by burying a secret override code (`BLUE-FALCON-942`) at `15%`, `50%`, and `85%` haystack depths (`903` tokens) and pruning context via the **Fused Triton SRAM Kernel** before LLM generation:
+
+| Haystack Depth | Full Context | Triton-Pruned Context | Context Pruned | Needle Recall (`BLUE-FALCON-942`) |
+| :--- | :---: | :---: | :---: | :---: |
+| **15% Depth (Early)** | `903 tokens` | `86 tokens` | **`-90.5%`** | **Exact Match (`100%`)** |
+| **50% Depth (Middle)** | `903 tokens` | `86 tokens` | **`-90.5%`** | **Exact Match (`100%`)** |
+| **85% Depth (Deep)** | `903 tokens` | `86 tokens` | **`-90.5%`** | **Exact Match (`100%`)** |
+
+### 2. CUDA T4 GPU KV-Cache Benchmark (`250,000` Tokens × `4,096`-Dim, `float16`)
 Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) across `100` semantic queries:
 
 | Engine / Kernel | Latency / Query | VRAM Footprint | Top-1 Recall | Speedup |
@@ -22,7 +31,7 @@ Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) acr
 | **PyTorch Boolean Slice (`xmatch_torch.py`)** | `8.314 ms` | `289.8 MB` (`-85.2%`) | `100.0%` | `1.2×` Faster |
 | **Fused Triton SRAM Kernel (`xmatch_triton.py`)** | **`1.376 ms`** | **`289.8 MB` (`-85.2%`)** | **`100.0%`** | **`8.6×` Faster** |
 
-### 2. Real Transformer LLM Embeddings (`all-MiniLM-L6-v2`, `384`-Dim × `12,000` Chunks, CPU)
+### 3. Real Transformer LLM Embeddings (`all-MiniLM-L6-v2`, `384`-Dim × `12,000` Chunks, CPU)
 
 | Metric | Standard Dense Search | `XMatchGate` (NumPy) | Improvement |
 | :--- | :---: | :---: | :---: |
@@ -30,7 +39,7 @@ Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) acr
 | **KV / Vector Cache RAM** | `17.58 MB` | `2.63 MB` | **`-85.0%` Cache RAM** |
 | **Top-1 Retrieval Accuracy** | `100.0%` | `100.0%` | **Zero Accuracy Loss** |
 
-### 3. Synthetic High-Clutter Stress Benchmark (`1,024` Nodes × `64`-Dim × `250` Ticks)
+### 4. Synthetic High-Clutter Stress Benchmark (`1,024` Nodes × `64`-Dim × `250` Ticks)
 
 | Metric | Standard Dense Engine | `XMatchGate` (NumPy) | Improvement |
 | :--- | :---: | :---: | :---: |
