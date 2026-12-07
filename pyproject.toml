@@ -30,4 +30,4 @@ llm = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["xmatch_gate*"]
+include = ["X_MatchGate*"]
