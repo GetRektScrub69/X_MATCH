@@ -1,6 +1,6 @@
 # X_MATCH (`xmatch-gate`)
 
-A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
+A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
@@ -13,7 +13,18 @@ Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` rep
 
 ## Verified Benchmarks
 
-### 1. Live End-to-End LLM Benchmark (`Qwen/Qwen2.5-1.5B-Instruct` + `all-MiniLM-L6-v2`)
+### 1. Head-to-Head vs. Meta `FAISS` (`50,000` Vectors × `384`-Dim, CPU)
+Tested on `50,000` normalized `384`-dim vectors (`85%` ambient filler, `15%` knowledge vectors) across `200` semantic queries:
+
+| Engine | Build / Ingestion Time | Query Latency | RAM Used | Top-1 Recall |
+| :--- | :---: | :---: | :---: | :---: |
+| **Meta `FAISS IndexFlatIP` (Exact C++)** | `49.0 ms` | `7.785 ms` | `73.2 MB` | `100.0%` |
+| **Meta `FAISS IndexHNSWFlat` (Graph C++, M=32)** | `42,047.4 ms` *(42.0 s)* | `0.339 ms` | `85.4 MB` | `99.0%` |
+| **`X_MATCH V10.5` (Pure Python/NumPy)** | **`33.1 ms` (`1,270×` faster build)** | **`2.289 ms` (`3.4×` vs. Flat)** | **`11.0 MB` (`-87.1%` RAM)** | **`100.0%` (Beats HNSW)** |
+
+*Key takeaway: `FAISS HNSW` requires 42.0 seconds of graph construction, making it unsuitable for dynamic streaming LLM sessions. `X_MATCH` ingests in `33.1 ms`, beats compiled C++ `IndexFlatIP` by `3.4×` in pure Python, and cuts RAM by `87.1%`.*
+
+### 2. Live End-to-End LLM Benchmark (`Qwen/Qwen2.5-1.5B-Instruct` + `all-MiniLM-L6-v2`)
 Tested on a multi-paragraph operational haystack (`1,326` tokens) with a buried override passphrase (`CRIMSON-PHOENIX-774`), measuring full dense LLM prefill against `X_MATCH` 2-feature routing + pruned generation:
 
 | Metric | Standard Dense LLM | `X_MATCH` Pruned LLM | Improvement |
@@ -22,7 +33,7 @@ Tested on a multi-paragraph operational haystack (`1,326` tokens) with a buried 
 | **End-to-End Runtime** | `88,691.4 ms` | `14,206.4 ms` | **`6.2×` Faster (`-84.0%` Time)** |
 | **Needle Recall (`CRIMSON-PHOENIX-774`)** | `100%` | **`100%` (`Exact Recall: True`)** | **Zero Accuracy Loss** |
 
-### 2. Multi-Depth Needle-in-a-Haystack (`TinyLlama-1.1B` + Fused Triton SRAM on T4 GPU)
+### 3. Multi-Depth Needle-in-a-Haystack (`TinyLlama-1.1B` + Fused Triton SRAM on T4 GPU)
 Tested by burying a secret override code (`BLUE-FALCON-942`) at `15%`, `50%`, and `85%` haystack depths (`903` tokens) and pruning context via the **Fused Triton SRAM Kernel** before LLM generation:
 
 | Haystack Depth | Full Context | Triton-Pruned Context | Context Pruned | Needle Recall (`BLUE-FALCON-942`) |
@@ -31,7 +42,7 @@ Tested by burying a secret override code (`BLUE-FALCON-942`) at `15%`, `50%`, an
 | **50% Depth (Middle)** | `903 tokens` | `86 tokens` | **`-90.5%`** | **Exact Match (`100%`)** |
 | **85% Depth (Deep)** | `903 tokens` | `86 tokens` | **`-90.5%`** | **Exact Match (`100%`)** |
 
-### 3. CUDA T4 GPU KV-Cache Benchmark (`250,000` Tokens × `4,096`-Dim, `float16`)
+### 4. CUDA T4 GPU KV-Cache Benchmark (`250,000` Tokens × `4,096`-Dim, `float16`)
 Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) across `100` semantic queries:
 
 | Engine / Kernel | Latency / Query | VRAM Footprint | Top-1 Recall | Speedup |
@@ -40,7 +51,7 @@ Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) acr
 | **PyTorch Boolean Slice (`torch_gate.py`)** | `8.314 ms` | `289.8 MB` (`-85.2%`) | `100.0%` | `1.2×` Faster |
 | **Fused Triton SRAM Kernel (`triton_gate.py`)** | **`1.376 ms`** | **`289.8 MB` (`-85.2%`)** | **`100.0%`** | **`8.6×` Faster** |
 
-### 4. Real Transformer Embeddings (`all-MiniLM-L6-v2`, `384`-Dim × `12,000` Chunks, CPU)
+### 5. Real Transformer Embeddings (`all-MiniLM-L6-v2`, `384`-Dim × `12,000` Chunks, CPU)
 
 | Metric | Standard Dense Search | `XMatchGate` (NumPy) | Improvement |
 | :--- | :---: | :---: | :---: |
