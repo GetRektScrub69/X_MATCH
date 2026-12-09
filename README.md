@@ -62,7 +62,11 @@ Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) acr
 ## Installation & Quick Start
 
 ```bash
-pip install git+https://github.com
+# Install globally from PyPI
+pip install xmatch-gate
+
+# Or install directly from GitHub source
+pip install git+https://github.com/GetRektScrub69/X_MATCH.git
 ```
 
 ```python
