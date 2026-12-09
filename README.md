@@ -62,6 +62,17 @@ Tested on NVIDIA T4 GPU (`85%` low-salience filler tokens, `15%` key tokens) acr
 | **KV / Vector Cache RAM** | `17.58 MB` | `2.63 MB` | **`-85.0%` Cache RAM** |
 | **Top-1 Retrieval Accuracy** | `100.0%` | `100.0%` | **Zero Accuracy Loss** |
 
+## Multi-Domain Sparse Routing Engines (`v0.5.0`)
+
+Beyond LLM KV-cache and RAG pruning (`XMatchGate`, `TorchXMatchGate`, `TritonXMatchGate`), `xmatch-gate` ships four specialized V10.5/V11.0 routing gates for real-time spatial, security, gaming, and financial telemetry streams:
+
+| Engine Class | Domain | Workload Tested | Throughput / Latency | Volume Pruned | Recall |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **`Voxel3DXMatchGate`** | 3D Spatial / LiDAR (`V11.0`) | `32 × 32 × 32` (`32,768` voxels) | **`3.84 ms / frame`** (`~260 FPS` CPU) | **`-99.9%`** | **`100.0%`** |
+| **`SIEMXMatchGate`** | Cybersecurity Telemetry | `100,000` host log events | **`2,408,203 events/sec`** (`41.5 ms`) | **`-99.9%`** | **`100.0%`** |
+| **`NPCXMatchGate`** | Open-World Game AI | `10,000` NPCs × `60` frames | **`0.25 ms / frame`** (`2.3×` speedup) | **`-99.8%`** | **`100.0%`** |
+| **`MarketXMatchGate`** | High-Frequency Market Ticks | `100,000` order-book ticks | **`1,634,562 ticks/sec`** (`61.2 ms`) | **`-99.9%`** | **`100.0%`** |
+
 ## Installation & Quick Start
 
 ```bash
