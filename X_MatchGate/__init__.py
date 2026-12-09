@@ -1,10 +1,17 @@
 from .core import XMatchGate
 from .torch_gate import TorchXMatchGate
 from .voxel3d import Voxel3DXMatchGate
+from .siem_gate import SIEMXMatchGate
 
 try:
     from .triton_gate import TritonXMatchGate
 except ImportError:
     TritonXMatchGate = None
 
-__all__ = ["XMatchGate", "TorchXMatchGate", "TritonXMatchGate", "Voxel3DXMatchGate"]
+__all__ = [
+    "XMatchGate",
+    "TorchXMatchGate",
+    "TritonXMatchGate",
+    "Voxel3DXMatchGate",
+    "SIEMXMatchGate",
+]
