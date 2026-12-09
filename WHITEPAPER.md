@@ -2,7 +2,7 @@
 
 **Author:** Samson Kane Nolan (`GetRektScrub69`)  
 **Date:** December 2026  
-**Package:** `xmatch-gate` (`v0.1.0`) — [PyPI](https://pypi.org) | [GitHub](https://github.com) | [Interactive Demo](https://huggingface.co)  
+**Package:** `xmatch-gate` (`v0.1.0`) — [PyPI](https://pypi.org/project/xmatch-gate/) | [GitHub](https://github.com/GetRektScrub69/X_MATCH) | [Interactive Demo](https://huggingface.co/spaces/GetRektScrub69/xmatch-gate)  
 
 ---
 
@@ -99,4 +99,4 @@ While `X_MATCH` excels in dynamic streaming contexts and zero-index-overhead KV 
 
 ## 5. Availability & Licensing
 
-`X_MATCH` is available globally via PyPI (`pip install xmatch-gate`) and GitHub (`https://github.com`). The software is dual-licensed under **GNU AGPLv3** for open-source and academic research, with commercial proprietary licensing available for closed-source production deployments.
+`X_MATCH` is available globally via PyPI (`pip install xmatch-gate`) and GitHub (`github.com/GetRektScrub69/X_MATCH`). The software is dual-licensed under **GNU AGPLv3** for open-source and academic research, with commercial proprietary licensing available for closed-source production deployments.
