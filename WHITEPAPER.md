@@ -3,7 +3,7 @@
 **Author:** Samson Kane Nolan (`GetRektScrub69`)  
 **Date:** December 2026  
 **Package:** `xmatch-gate` (`v0.1.0`) — [PyPI](https://pypi.org/project/xmatch-gate/) | [GitHub](https://github.com/GetRektScrub69/X_MATCH) | [Interactive Demo](https://huggingface.co/spaces/GetRektScrub69/xmatch-gate)  
-
+- Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
 ---
 
 ## Abstract
