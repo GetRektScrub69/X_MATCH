@@ -3,6 +3,7 @@ from .torch_gate import TorchXMatchGate
 from .voxel3d import Voxel3DXMatchGate
 from .siem_gate import SIEMXMatchGate
 from .npc_gate import NPCXMatchGate
+from .market_gate import MarketXMatchGate
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -16,4 +17,5 @@ __all__ = [
     "Voxel3DXMatchGate",
     "SIEMXMatchGate",
     "NPCXMatchGate",
+    "MarketXMatchGate",
 ]
