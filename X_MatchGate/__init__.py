@@ -4,11 +4,12 @@ from .voxel3d import Voxel3DXMatchGate
 from .siem_gate import SIEMXMatchGate
 from .npc_gate import NPCXMatchGate
 from .market_gate import MarketXMatchGate
+from .rag import XMatchRAGFilter, RAGFilterResult
 
 try:
-    from .triton_gate import TritonXMatchGate
+  from .triton_gate import TritonXMatchGate
 except ImportError:
-    TritonXMatchGate = None
+  TritonXMatchGate = None
 
 __all__ = [
     "XMatchGate",
@@ -18,4 +19,6 @@ __all__ = [
     "SIEMXMatchGate",
     "NPCXMatchGate",
     "MarketXMatchGate",
+    "XMatchRAGFilter",
+    "RAGFilterResult",
 ]
