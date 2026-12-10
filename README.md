@@ -2,6 +2,25 @@
 - Live Browser Demo: https://huggingface.co/spaces/GetRektScrub69/xmatch-gate
 - PyPI Package: https://pypi.org/project/xmatch-gate/
 - Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
+  ## Multi-Turn RAG Pre-Filter (`0.7.0`)
+
+Use `XMatchRAGFilter` when chunk embeddings are already cached and you want prior-turn context to stay warm across follow-ups without patching model attention layers:
+
+```python
+from X_MatchGate import XMatchRAGFilter
+
+gate = XMatchRAGFilter(alpha=0.35, min_keep=2, max_keep=6, max_state=256)
+res = gate.select(
+    query=None,
+    chunks=chunks,
+    chunk_ids=chunk_ids,
+    query_vec=query_vec,
+    chunk_vecs=chunk_vecs,
+)
+# res.chunks keeps original document order; inspect res.used_fallback to tune tol/capacity
+```
+
+Trade-offs: `alpha` helps vague follow-ups hold earlier chunks, but makes sharp topic switches stickier for a turn or two. On small candidate sets, `res.used_fallback` fires often—measure it instead of hiding it.
   
 A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
 
