@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+import os
 from dataclasses import dataclass
+from pathlib import Path
 
 @dataclass(frozen=True)
 class EngineStepResult:
@@ -15,49 +18,134 @@ class EngineStepResult:
     worm_extents: int
 
 class WORMBlockStore:
-    """Append-only (WORM) external store with Merkle-linked coprime extent headers."""
+    """Append-only (WORM) store with Merkle-linked coprime headers and optional NDJSON disk backing."""
 
-    def __init__(self):
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        fsync: bool = True,
+        keep_in_memory: bool | None = None,
+    ):
+        self._path = Path(path) if path is not None else None
+        self._fsync = bool(fsync)
+        # Default: keep extents in RAM if no disk path; store only byte offsets if disk-backed
+        self._keep_in_memory = (self._path is None) if keep_in_memory is None else bool(keep_in_memory)
+
         self._extents: list[dict] = []
+        self._offsets: list[tuple[int, int]] = []  # (byte_offset, byte_length) on disk
+        self._tip_hash: str = "GENESIS_00000000"
+        self._count: int = 0
         self._log_prime_sum: float = 0.0
+
+        if self._path is not None:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            if self._path.exists() and self._path.stat().st_size > 0:
+                self._recover_and_verify_disk()
 
     @property
     def count(self) -> int:
-        return len(self._extents)
+        return self._count
 
     @property
     def chebyshev_index(self) -> float:
         return self._log_prime_sum
 
+    @property
+    def tip_hash(self) -> str:
+        return self._tip_hash
+
+    @staticmethod
+    def _compute_hash(prev_hash: str, event_type: str, prime_modulus: int, payload: dict) -> str:
+        raw_blob = f"{prev_hash}|{event_type}|{int(prime_modulus)}|{sorted(payload.items())}"
+        return hashlib.blake2b(raw_blob.encode("utf-8"), digest_size=12).hexdigest()
+
+    def _recover_and_verify_disk(self) -> None:
+        assert self._path is not None
+        prev = "GENESIS_00000000"
+        with self._path.open("rb") as fh:
+            while True:
+                offset = fh.tell()
+                raw_line = fh.readline()
+                if not raw_line:
+                    break
+                ext = json.loads(raw_line.decode("utf-8"))
+                expected = self._compute_hash(prev, ext["type"], ext["prime"], ext["payload"])
+                if ext.get("prev_hash") != prev or ext.get("hash") != expected:
+                    raise ValueError(f"WORM_TAMPER_DETECTED at extent index {ext.get('idx')}")
+                prev = ext["hash"]
+                self._offsets.append((offset, len(raw_line)))
+                self._log_prime_sum += math.log(max(2, int(ext["prime"])))
+                self._count += 1
+                if self._keep_in_memory:
+                    self._extents.append(ext)
+        self._tip_hash = prev
+
     def append_extent(self, event_type: str, prime_modulus: int, payload: dict) -> str:
-        prev_hash = self._extents[-1]["hash"] if self._extents else "GENESIS_00000000"
-        raw_blob = f"{prev_hash}|{event_type}|{prime_modulus}|{sorted(payload.items())}"
-        extent_hash = hashlib.blake2b(raw_blob.encode(), digest_size=12).hexdigest()
-        self._extents.append({
-            "idx": len(self._extents),
-            "prev_hash": prev_hash,
+        pm = int(prime_modulus)
+        clean_payload = dict(payload)
+        extent_hash = self._compute_hash(self._tip_hash, event_type, pm, clean_payload)
+        record = {
+            "idx": self._count,
+            "prev_hash": self._tip_hash,
             "hash": extent_hash,
             "type": event_type,
-            "prime": int(prime_modulus),
-            "payload": dict(payload),
-        })
-        self._log_prime_sum += math.log(max(2, int(prime_modulus)))
+            "prime": pm,
+            "payload": clean_payload,
+        }
+
+        if self._path is not None:
+            encoded = (json.dumps(record, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+            with self._path.open("ab") as fh:
+                offset = fh.tell()
+                fh.write(encoded)
+                fh.flush()
+                if self._fsync:
+                    os.fsync(fh.fileno())
+            self._offsets.append((offset, len(encoded)))
+
+        if self._keep_in_memory:
+            self._extents.append(record)
+
+        self._tip_hash = extent_hash
+        self._count += 1
+        self._log_prime_sum += math.log(max(2, pm))
         return extent_hash
 
     def page_in(self, idx: int) -> dict | None:
-        if 0 <= idx < len(self._extents):
+        if not (0 <= idx < self._count):
+            return None
+        if self._keep_in_memory:
             return dict(self._extents[idx]["payload"])
+        if self._path is not None:
+            offset, length = self._offsets[idx]
+            with self._path.open("rb") as fh:
+                fh.seek(offset)
+                ext = json.loads(fh.read(length).decode("utf-8"))
+            return dict(ext["payload"])
         return None
 
     def verify_integrity(self) -> bool:
         prev = "GENESIS_00000000"
+        if self._path is not None:
+            if not self._path.exists():
+                return self._count == 0
+            seen = 0
+            with self._path.open("rb") as fh:
+                for raw_line in fh:
+                    ext = json.loads(raw_line.decode("utf-8"))
+                    expected = self._compute_hash(prev, ext["type"], ext["prime"], ext["payload"])
+                    if ext.get("prev_hash") != prev or ext.get("hash") != expected:
+                        return False
+                    prev = ext["hash"]
+                    seen += 1
+            return seen == self._count and prev == self._tip_hash
+
         for ext in self._extents:
-            raw = f"{prev}|{ext['type']}|{ext['prime']}|{sorted(ext['payload'].items())}"
-            expected = hashlib.blake2b(raw.encode(), digest_size=12).hexdigest()
+            expected = self._compute_hash(prev, ext["type"], ext["prime"], ext["payload"])
             if ext["prev_hash"] != prev or ext["hash"] != expected:
                 return False
             prev = ext["hash"]
-        return True
+        return prev == self._tip_hash
 
 class XMatchStateEngine:
     """DAG-booted V12.1 state engine with O(1) core bounds, Recycle sub-gate & WORM store."""
@@ -72,6 +160,8 @@ class XMatchStateEngine:
         coprime_stride: int = 7,
         ram_cap: int = 32,
         dump_cap: int = 16,
+        worm_path: str | Path | None = None,
+        worm_fsync: bool = True,
     ):
         self.fade = float(fade)
         self.beta = float(beta)
@@ -82,7 +172,6 @@ class XMatchStateEngine:
         self.ram_cap = max(1, int(ram_cap))
         self.dump_cap = max(1, int(dump_cap))
 
-        # Phase 0-2: Meta DAG Boot Guard (blocks resonant feedback saturation)
         max_safe_beta = 0.5 * (1.0 - self.fade)
         if self.beta >= max_safe_beta:
             raise ValueError(f"BOOT_REJECTED: beta={self.beta} >= stability ceiling {max_safe_beta:.4f}")
@@ -92,7 +181,7 @@ class XMatchStateEngine:
         self.bus_load = 0.0
         self.main_ram: dict[str, float] = {}
         self.dump_ring: dict[str, dict] = {}
-        self.worm_store = WORMBlockStore()
+        self.worm_store = WORMBlockStore(path=worm_path, fsync=worm_fsync)
 
     def step(
         self,
@@ -158,7 +247,6 @@ class XMatchStateEngine:
         )
 
     def erase_core(self) -> None:
-        """Flushes volatile core registers without altering WORM external storage."""
         self.top_salience = 0.0
         self.bus_load = 0.0
         self.main_ram.clear()
