@@ -6,25 +6,27 @@ import numpy as np
 
 EmbedFn = Callable[[Sequence[str]], np.ndarray]
 
-
 @dataclass(frozen=True)
 class RAGFilterResult:
     chunks: list[str]
     indices: list[int]
     pruned_pct: float
     used_fallback: bool
-
+    active_group: str | None = None
 
 class XMatchRAGFilter:
-    """Stateful pre-prefill chunk gate using L1 fade, L3 capacity, and L2 signatures."""
+    """Stateful pre-prefill chunk gate with Layer-4 RAM group coupling & lateral inhibition."""
 
     def __init__(
         self,
         embed_fn: EmbedFn | None = None,
         fade: float = 0.85,
         capacity: float = 0.35,
-        tol: float = 0.25,
-        alpha: float = 0.35,
+        tol: float = 0.35,
+        alpha: float = 0.40,
+        group_boost: float = 0.35,
+        shift_decay: float = 0.30,
+        switch_sim_thresh: float = 0.55,
         min_keep: int = 2,
         max_keep: int = 8,
         max_state: int = 256,
@@ -39,12 +41,16 @@ class XMatchRAGFilter:
         self.capacity = float(capacity)
         self.tol = float(tol)
         self.alpha = float(alpha)
+        self.group_boost = float(group_boost)
+        self.shift_decay = float(shift_decay)
+        self.switch_sim_thresh = float(switch_sim_thresh)
         self.min_keep = int(min_keep)
         self.max_keep = int(max_keep)
         self.max_state = max(1, int(max_state))
         self._seed = int(seed)
         self._proj: np.ndarray | None = None
         self._salience: dict[str, float] = {}
+        self._active_group: str | None = None
 
     def _normalize(self, vecs: np.ndarray) -> np.ndarray:
         arr = np.asarray(vecs, dtype=np.float32)
@@ -73,16 +79,19 @@ class XMatchRAGFilter:
         query: str | None,
         chunks: Sequence[str],
         chunk_ids: Sequence[str] | None = None,
+        group_ids: Sequence[str] | None = None,
         query_vec: np.ndarray | None = None,
         chunk_vecs: np.ndarray | None = None,
     ) -> RAGFilterResult:
         total = len(chunks)
         if total == 0:
-            return RAGFilterResult([], [], 0.0, False)
+            return RAGFilterResult([], [], 0.0, False, self._active_group)
 
         ids = list(chunk_ids) if chunk_ids is not None else [str(i) for i in range(total)]
         if len(ids) != total:
             raise ValueError("chunk_ids length must match chunks length")
+        if group_ids is not None and len(group_ids) != total:
+            raise ValueError("group_ids length must match chunks length")
 
         if query_vec is None:
             if self.embed_fn is None or query is None:
@@ -101,10 +110,21 @@ class XMatchRAGFilter:
         if c_vecs.shape[0] != total:
             raise ValueError("chunk_vecs rows must match chunks length")
 
+        raw_align = np.clip(c_vecs @ q_vec, 0.0, 1.0)
+
+        # Detect explicit topic switch on raw query alignment to attenuate prior group lock
+        eff_alpha = self.alpha
+        if group_ids is not None and self._active_group is not None:
+            top_raw_idx = int(np.argmax(raw_align))
+            if (
+                group_ids[top_raw_idx] != self._active_group
+                and float(raw_align[top_raw_idx]) > self.switch_sim_thresh
+            ):
+                eff_alpha = min(self.alpha, 0.25)
+
         for cid in list(self._salience):
             self._salience[cid] *= self.fade
 
-        raw_align = np.clip(c_vecs @ q_vec, 0.0, 1.0)
         sal = np.empty(total, dtype=np.float32)
         for i, cid in enumerate(ids):
             prev = self._salience.get(cid, 0.0)
@@ -133,22 +153,38 @@ class XMatchRAGFilter:
             cand_idx = l3_idx
 
         rank_scores = (
-            (1.0 - self.alpha) * raw_align[cand_idx] + self.alpha * sal[cand_idx]
+            (1.0 - eff_alpha) * raw_align[cand_idx] + eff_alpha * sal[cand_idx]
         )
         top_local = np.argsort(rank_scores)[::-1][: min(self.max_keep, len(cand_idx))]
+        top_scored_idx = int(cand_idx[top_local[0]])
         chosen = sorted(int(cand_idx[i]) for i in top_local)
 
-        for idx in chosen:
-            self._salience[ids[idx]] = min(1.0, self._salience[ids[idx]] + 0.15)
-        self._trim_state()
+        # Layer-4 RAM Group Coupling + Competitive Lateral Inhibition
+        win_group = group_ids[top_scored_idx] if group_ids is not None else None
+        if group_ids is not None and win_group is not None:
+            if self._active_group is not None and win_group != self._active_group:
+                for i, cid in enumerate(ids):
+                    if group_ids[i] != win_group and cid in self._salience:
+                        self._salience[cid] *= self.shift_decay
+            for i, cid in enumerate(ids):
+                if group_ids[i] == win_group:
+                    base = self._salience.get(cid, float(sal[i]))
+                    self._salience[cid] = min(1.0, base + self.group_boost)
+            self._active_group = win_group
+        else:
+            for idx in chosen:
+                self._salience[ids[idx]] = min(1.0, self._salience[ids[idx]] + 0.15)
 
+        self._trim_state()
         pruned_pct = (1.0 - len(chosen) / total) * 100.0
         return RAGFilterResult(
             chunks=[chunks[i] for i in chosen],
             indices=chosen,
             pruned_pct=pruned_pct,
             used_fallback=used_fallback,
+            active_group=self._active_group,
         )
 
     def reset(self) -> None:
         self._salience.clear()
+        self._active_group = None
