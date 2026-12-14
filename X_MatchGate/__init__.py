@@ -5,6 +5,7 @@ from .siem_gate import SIEMXMatchGate
 from .npc_gate import NPCXMatchGate
 from .market_gate import MarketXMatchGate
 from .rag import XMatchRAGFilter, RAGFilterResult
+from .state_engine import XMatchStateEngine, WORMBlockStore, EngineStepResult
 
 try:
   from .triton_gate import TritonXMatchGate
@@ -21,4 +22,7 @@ __all__ = [
     "MarketXMatchGate",
     "XMatchRAGFilter",
     "RAGFilterResult",
+    "XMatchStateEngine",
+    "WORMBlockStore",
+    "EngineStepResult",
 ]
