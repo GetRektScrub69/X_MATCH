@@ -7,25 +7,48 @@ A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTor
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V10.5)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
-  ## Multi-Turn RAG Pre-Filter (`0.7.0`)
+ ## Multi-Turn RAG Pre-Filter & Bounded State Engine (`0.8.0`)
 
-Use `XMatchRAGFilter` when chunk embeddings are already cached and you want prior-turn context to stay warm across follow-ups without patching model attention layers:
+### 1. Stateful RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
+Pass optional `group_ids` (such as source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on abrupt switches:
 
 ```python
 from X_MatchGate import XMatchRAGFilter
 
-gate = XMatchRAGFilter(alpha=0.35, min_keep=2, max_keep=6, max_state=256)
+gate = XMatchRAGFilter(
+    alpha=0.40,
+    group_boost=0.35,
+    shift_decay=0.30,
+    min_keep=2,
+    max_keep=6,
+    max_state=256,
+)
 res = gate.select(
     query=None,
     chunks=chunks,
     chunk_ids=chunk_ids,
+    group_ids=group_ids,      # spreads Layer-4 RAM warmth within active document group
     query_vec=query_vec,
     chunk_vecs=chunk_vecs,
 )
-# res.chunks keeps original document order; inspect res.used_fallback to tune tol/capacity
+# res.chunks preserves ascending document order; inspect res.active_group and res.used_fallback
 ```
 
-Trade-offs: `alpha` helps vague follow-ups hold earlier chunks, but makes sharp topic switches stickier for a turn or two. On small candidate sets, `res.used_fallback` fires often—measure it instead of hiding it.
+**500-Chunk `all-MiniLM-L6-v2` Ambiguity Benchmark (10 Competing Subsystems):**
+* **Ambiguous pronoun-only follow-up Top-1 recall (`18` turns):** **`100.0%` (`18/18`)** vs. **`11.1%` (`2/18`)** for stateless Cosine Top-1.
+* **Mid-thread topic switch + post-switch follow-ups (`15` turns):** **`100.0%` (`15/15`)** without manual `gate.reset()`.
+* **Trade-offs:** `group_boost` requires meaningful `group_ids` (document/section IDs); without `group_ids`, `XMatchRAGFilter` falls back to per-chunk salience. On small candidate sets, `res.used_fallback` fires frequently—measure it rather than hiding it.
+
+### 2. Bounded \(O(1)\) State Engine & WORM Block Store (`XMatchStateEngine`)
+For long-running agent loops or high-throughput telemetry pipelines that need bounded RAM, quiet-window critical-patch recycling, and tamper-evident append-only checkpoints:
+
+```python
+from X_MatchGate import XMatchStateEngine
+
+engine = XMatchStateEngine(fade=0.85, beta=0.06, ram_cap=32, dump_cap=16)
+step = engine.step(live_signal=0.85, key="session_state", near_miss=("crit_patch", 0.94))
+assert engine.worm_store.verify_integrity()
+```
 
 ## Repository Modules (`X_MatchGate`)
 
