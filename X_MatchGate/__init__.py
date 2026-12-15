@@ -17,6 +17,7 @@ from .multi_agent import (
     MergeReport,
     MultiAgentContextMerger,
 )
+from .novelty import InverseXMatchGate
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -41,4 +42,5 @@ __all__ = [
     "MemorySlot",
     "MergeReport",
     "MultiAgentContextMerger",
+    "InverseXMatchGate",
 ]
