@@ -19,6 +19,7 @@ from .multi_agent import (
 )
 from .novelty import InverseXMatchGate
 from .distributed import CoprimeSyncNode, SyncPacket
+from .tickless import TicklessXMatchScheduler, WakeEventResult
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -46,4 +47,6 @@ __all__ = [
     "InverseXMatchGate",
     "CoprimeSyncNode",
     "SyncPacket",
+    "TicklessXMatchScheduler",
+    "WakeEventResult",
 ]
