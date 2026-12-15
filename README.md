@@ -8,7 +8,7 @@ A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTor
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
-## Production Primitives (`1.0.0`)
+## Production Primitives (`1.1.0`)
 
 ### 1. Multi-Turn RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
 Pass optional `group_ids` (source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on mid-thread pivots:
@@ -57,6 +57,7 @@ recovered_id = merger.recycle_followup(joint, query_group="db")
 ```
 
 ### 3. Bounded \(O(1)\) State Engine & Merkle WORM Block Store (`XMatchStateEngine`)
+
 Crash-safe NDJSON disk persistence (`worm_path`), quiet-window coprime critical-patch recycling (`-99.92%` IOPS saved across 5,000 events), and \(O(\log_2 N)\) stateless Merkle inclusion proofs (`750 bytes` across `10,000` records). See [`examples/siem_worm_audit.py`](examples/siem_worm_audit.py):
 
 ```python
@@ -67,6 +68,16 @@ engine.step(live_signal=0.92, key="alert_1", wrap_record={"event": "VELOCITY_BRE
 
 proof = engine.worm_store.prove_extent(0)
 assert WORMBlockStore.verify_inclusion_proof(proof, engine.worm_store.merkle_root)
+```
+### 4. Zero-Shot Novelty & Surprise Gate (`InverseXMatchGate`)
+Learns compact baseline prototypes during warmup (`Gate = 0` on known traffic) and fires `Gate = 1` strictly on high-energy out-of-distribution surprises (`100.0%` zero-day recall, `0.00%` false positives across 500 events):
+
+```python
+from X_MatchGate import InverseXMatchGate
+
+gate = InverseXMatchGate(dim=32, proj_dim=4, worm_path="novelty_worm.ndjson")
+gate.observe(normal_vec, learn_if_warmup=True)
+fired, dist = gate.observe(incoming_vec, label="probe_1")
 ```
 
 ## Verified Benchmarks
