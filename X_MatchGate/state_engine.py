@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+
 @dataclass(frozen=True)
 class EngineStepResult:
     tick: int
@@ -17,8 +18,19 @@ class EngineStepResult:
     dump_size: int
     worm_extents: int
 
+
+@dataclass(frozen=True)
+class MerkleInclusionProof:
+    idx: int
+    total_extents: int
+    leaf_hash: str
+    merkle_root: str
+    siblings: list[tuple[str, str]]  # (direction: 'L'|'R', sibling_hash)
+    record: dict
+
+
 class WORMBlockStore:
-    """Append-only (WORM) store with Merkle-linked coprime headers and optional NDJSON disk backing."""
+    """Append-only (WORM) store with sequential BLAKE2b chain + O(log N) Merkle inclusion proofs."""
 
     def __init__(
         self,
@@ -28,11 +40,11 @@ class WORMBlockStore:
     ):
         self._path = Path(path) if path is not None else None
         self._fsync = bool(fsync)
-        # Default: keep extents in RAM if no disk path; store only byte offsets if disk-backed
         self._keep_in_memory = (self._path is None) if keep_in_memory is None else bool(keep_in_memory)
 
         self._extents: list[dict] = []
-        self._offsets: list[tuple[int, int]] = []  # (byte_offset, byte_length) on disk
+        self._offsets: list[tuple[int, int]] = []
+        self._leaf_hashes: list[str] = []
         self._tip_hash: str = "GENESIS_00000000"
         self._count: int = 0
         self._log_prime_sum: float = 0.0
@@ -54,10 +66,33 @@ class WORMBlockStore:
     def tip_hash(self) -> str:
         return self._tip_hash
 
+    @property
+    def merkle_root(self) -> str:
+        if not self._leaf_hashes:
+            return "EMPTY_MERKLE_00000000"
+        return self._build_tree_levels()[-1][0]
+
     @staticmethod
     def _compute_hash(prev_hash: str, event_type: str, prime_modulus: int, payload: dict) -> str:
         raw_blob = f"{prev_hash}|{event_type}|{int(prime_modulus)}|{sorted(payload.items())}"
         return hashlib.blake2b(raw_blob.encode("utf-8"), digest_size=12).hexdigest()
+
+    @staticmethod
+    def _hash_pair(left_hash: str, right_hash: str) -> str:
+        pair_blob = f"NODE|{left_hash}|{right_hash}".encode("utf-8")
+        return hashlib.blake2b(pair_blob, digest_size=12).hexdigest()
+
+    def _build_tree_levels(self) -> list[list[str]]:
+        levels: list[list[str]] = [list(self._leaf_hashes)]
+        while len(levels[-1]) > 1:
+            curr = levels[-1]
+            nxt: list[str] = []
+            for i in range(0, len(curr), 2):
+                left = curr[i]
+                right = curr[i + 1] if (i + 1) < len(curr) else left
+                nxt.append(self._hash_pair(left, right))
+            levels.append(nxt)
+        return levels
 
     def _recover_and_verify_disk(self) -> None:
         assert self._path is not None
@@ -74,6 +109,7 @@ class WORMBlockStore:
                     raise ValueError(f"WORM_TAMPER_DETECTED at extent index {ext.get('idx')}")
                 prev = ext["hash"]
                 self._offsets.append((offset, len(raw_line)))
+                self._leaf_hashes.append(prev)
                 self._log_prime_sum += math.log(max(2, int(ext["prime"])))
                 self._count += 1
                 if self._keep_in_memory:
@@ -106,23 +142,73 @@ class WORMBlockStore:
         if self._keep_in_memory:
             self._extents.append(record)
 
+        self._leaf_hashes.append(extent_hash)
         self._tip_hash = extent_hash
         self._count += 1
         self._log_prime_sum += math.log(max(2, pm))
         return extent_hash
 
-    def page_in(self, idx: int) -> dict | None:
+    def _read_record(self, idx: int) -> dict | None:
         if not (0 <= idx < self._count):
             return None
         if self._keep_in_memory:
-            return dict(self._extents[idx]["payload"])
+            return dict(self._extents[idx])
         if self._path is not None:
             offset, length = self._offsets[idx]
             with self._path.open("rb") as fh:
                 fh.seek(offset)
-                ext = json.loads(fh.read(length).decode("utf-8"))
-            return dict(ext["payload"])
+                return json.loads(fh.read(length).decode("utf-8"))
         return None
+
+    def page_in(self, idx: int) -> dict | None:
+        rec = self._read_record(idx)
+        return dict(rec["payload"]) if rec is not None else None
+
+    def prove_extent(self, idx: int) -> MerkleInclusionProof:
+        """Generates a compact O(log2 N) Merkle inclusion proof for extent `idx`."""
+        rec = self._read_record(idx)
+        if rec is None:
+            raise IndexError(f"Extent index {idx} out of range [0, {self._count})")
+
+        levels = self._build_tree_levels()
+        siblings: list[tuple[str, str]] = []
+        pos = idx
+        for level in levels[:-1]:
+            if pos % 2 == 0:
+                sib_hash = level[pos + 1] if (pos + 1) < len(level) else level[pos]
+                siblings.append(("R", sib_hash))
+            else:
+                siblings.append(("L", level[pos - 1]))
+            pos //= 2
+
+        return MerkleInclusionProof(
+            idx=idx,
+            total_extents=self._count,
+            leaf_hash=rec["hash"],
+            merkle_root=levels[-1][0],
+            siblings=siblings,
+            record=rec,
+        )
+
+    @classmethod
+    def verify_inclusion_proof(cls, proof: MerkleInclusionProof, trusted_root: str) -> bool:
+        """Stateless auditor check: verifies an extent against `trusted_root` in O(log2 N) hashes."""
+        rec = proof.record
+        recomputed_leaf = cls._compute_hash(
+            rec["prev_hash"], rec["type"], rec["prime"], rec["payload"]
+        )
+        if recomputed_leaf != proof.leaf_hash or rec.get("hash") != recomputed_leaf:
+            return False
+
+        acc = recomputed_leaf
+        for direction, sib_hash in proof.siblings:
+            if direction == "R":
+                acc = cls._hash_pair(acc, sib_hash)
+            elif direction == "L":
+                acc = cls._hash_pair(sib_hash, acc)
+            else:
+                return False
+        return acc == trusted_root and proof.merkle_root == trusted_root
 
     def verify_integrity(self) -> bool:
         prev = "GENESIS_00000000"
@@ -146,6 +232,7 @@ class WORMBlockStore:
                 return False
             prev = ext["hash"]
         return prev == self._tip_hash
+
 
 class XMatchStateEngine:
     """DAG-booted V12.1 state engine with O(1) core bounds, Recycle sub-gate & WORM store."""
