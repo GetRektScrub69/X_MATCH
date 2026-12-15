@@ -8,7 +8,7 @@ A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTor
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
-## Production Primitives (`1.3.0`)
+## Production Primitives (`1.4.0`)
 
 ### 1. Multi-Turn RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
 Pass optional `group_ids` (source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on mid-thread pivots:
@@ -39,6 +39,9 @@ res = gate.select(
 * **Ambiguous pronoun-only follow-up Top-1 recall (`18` turns):** **`100.0%` (`18/18`)** vs. **`11.1%` (`2/18`)** for stateless Cosine Top-1.
 * **Mid-thread topic switch + post-switch follow-ups (`15` turns):** **`100.0%` (`15/15`)** without manual `gate.reset()`.
 * **Trade-offs:** `group_boost` requires meaningful `group_ids` (document/section IDs); without `group_ids`, `XMatchRAGFilter` falls back to per-chunk salience. On small candidate sets, `res.used_fallback` fires frequently—measure it rather than hiding it.
+* **Public Stanford `CoQA` Benchmark (`150` real human multi-turn queries across `478` chunks, `all-MiniLM-L6-v2`):**
+  * **Follow-Up Turns (`T2–T6`) Top-1 recall:** **`62.4%` (`78/125`)** vs. **`39.2%` (`49/125`)** for stateless Cosine Top-1 (**`+23.2` pts**).
+  * **Overall Top-3 recall (`150` turns):** **`72.7%` (`109/150`)** vs. **`54.0%` (`81/150`)** (**`+18.7` pts**, `0/150` fallbacks, `2.45 ms`/turn).
 
 ### 2. Multi-Agent Relational Context Merger (`MultiAgentContextMerger`)
 Deduplicates shared facts across collaborating agents, enforces strict `max_tokens` budgets by wrapping cold slots into a `Dump Ring` + `WORMBlockStore`, and recovers evicted context on follow-up turns:
