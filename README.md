@@ -7,10 +7,10 @@ A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTor
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
- ## Multi-Turn RAG Pre-Filter & Bounded State Engine (`0.8.0`)
+## Production Primitives (`1.0.0`)
 
-### 1. Stateful RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
-Pass optional `group_ids` (such as source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on abrupt switches:
+### 1. Multi-Turn RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
+Pass optional `group_ids` (source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on mid-thread pivots:
 
 ```python
 from X_MatchGate import XMatchRAGFilter
@@ -27,7 +27,7 @@ res = gate.select(
     query=None,
     chunks=chunks,
     chunk_ids=chunk_ids,
-    group_ids=group_ids,      # spreads Layer-4 RAM warmth within active document group
+    group_ids=group_ids,
     query_vec=query_vec,
     chunk_vecs=chunk_vecs,
 )
@@ -39,25 +39,34 @@ res = gate.select(
 * **Mid-thread topic switch + post-switch follow-ups (`15` turns):** **`100.0%` (`15/15`)** without manual `gate.reset()`.
 * **Trade-offs:** `group_boost` requires meaningful `group_ids` (document/section IDs); without `group_ids`, `XMatchRAGFilter` falls back to per-chunk salience. On small candidate sets, `res.used_fallback` fires frequently—measure it rather than hiding it.
 
-### 2. Bounded \(O(1)\) State Engine & WORM Block Store (`XMatchStateEngine`)
-For long-running agent loops or high-throughput telemetry pipelines that need bounded RAM, quiet-window critical-patch recycling, and tamper-evident append-only checkpoints:
+### 2. Multi-Agent Relational Context Merger (`MultiAgentContextMerger`)
+Deduplicates shared facts across collaborating agents, enforces strict `max_tokens` budgets by wrapping cold slots into a `Dump Ring` + `WORMBlockStore`, and recovers evicted context on follow-up turns:
 
 ```python
-from X_MatchGate import XMatchStateEngine
+from X_MatchGate import AgentMemoryNode, MultiAgentContextMerger
 
-engine = XMatchStateEngine(fade=0.85, beta=0.06, ram_cap=32, dump_cap=16)
-step = engine.step(live_signal=0.85, key="session_state", near_miss=("crit_patch", 0.94))
-assert engine.worm_store.verify_integrity()
+auth_agent = AgentMemoryNode("AuthAgent")
+db_agent = AgentMemoryNode("DBAgent")
+auth_agent.ingest("inc_1", "sec", "401 burst from 10.4.8.19", tokens=45, salience=0.90)
+db_agent.ingest("inc_1", "sec", "401 burst from 10.4.8.19", tokens=45, salience=0.88)
+
+merger = MultiAgentContextMerger(max_tokens=200)
+joint, report = merger.merge(auth_agent, db_agent)
+recovered_id = merger.recycle_followup(joint, query_group="db")
 ```
 
-Pass `worm_path="audit_worm.ndjson"` to persist Merkle-chained checkpoints to append-only disk storage (`fsync` durable, crash-verified on reopen, `-99.92%` IOPS saved across 5,000 events). See [`examples/siem_worm_audit.py`](examples/siem_worm_audit.py) for a full SIEM / compliance audit pipeline with 1-byte tamper detection.
+### 3. Bounded \(O(1)\) State Engine & Merkle WORM Block Store (`XMatchStateEngine`)
+Crash-safe NDJSON disk persistence (`worm_path`), quiet-window coprime critical-patch recycling (`-99.92%` IOPS saved across 5,000 events), and \(O(\log_2 N)\) stateless Merkle inclusion proofs (`750 bytes` across `10,000` records). See [`examples/siem_worm_audit.py`](examples/siem_worm_audit.py):
 
-## Repository Modules (`X_MatchGate`)
+```python
+from X_MatchGate import WORMBlockStore, XMatchStateEngine
 
-- **`X_MatchGate/core.py`** — Pure NumPy `XMatchGate` (`L1 → RAM → L2 → L3 → L1`) for CPU node pruning and RAG retrieval.
-- **`X_MatchGate/torch_gate.py`** — PyTorch `nn.Module` port (`TorchXMatchGate`) with `float16`/`bfloat16` VRAM cache pruning.
-- **`X_MatchGate/triton_gate.py`** — Fused Triton SRAM GPU kernel (`TritonXMatchGate`) that checks 2-feature `x-Match` signatures inside on-chip SRAM and skips `D`-dimensional VRAM reads in-place with zero temporary allocations.
-- **`Benchmark_Triton.py`** — Standalone CUDA T4 GPU benchmark suite.
+engine = XMatchStateEngine(fade=0.85, beta=0.06, worm_path="audit_worm.ndjson")
+engine.step(live_signal=0.92, key="alert_1", wrap_record={"event": "VELOCITY_BREACH"})
+
+proof = engine.worm_store.prove_extent(0)
+assert WORMBlockStore.verify_inclusion_proof(proof, engine.worm_store.merkle_root)
+```
 
 ## Verified Benchmarks
 
