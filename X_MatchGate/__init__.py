@@ -18,6 +18,7 @@ from .multi_agent import (
     MultiAgentContextMerger,
 )
 from .novelty import InverseXMatchGate
+from .distributed import CoprimeSyncNode, SyncPacket
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -43,4 +44,6 @@ __all__ = [
     "MergeReport",
     "MultiAgentContextMerger",
     "InverseXMatchGate",
+    "CoprimeSyncNode",
+    "SyncPacket",
 ]
