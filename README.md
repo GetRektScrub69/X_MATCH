@@ -8,7 +8,7 @@ A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTor
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
-## Production Primitives (`1.2.0`)
+## Production Primitives (`1.3.0`)
 
 ### 1. Multi-Turn RAG Pre-Filter with Document Group Coupling (`XMatchRAGFilter`)
 Pass optional `group_ids` (source document or subsystem IDs) so Turn 1 warmth spreads across sibling chunks while competitive lateral inhibition releases old topics cleanly on mid-thread pivots:
