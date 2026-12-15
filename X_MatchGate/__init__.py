@@ -5,12 +5,23 @@ from .siem_gate import SIEMXMatchGate
 from .npc_gate import NPCXMatchGate
 from .market_gate import MarketXMatchGate
 from .rag import XMatchRAGFilter, RAGFilterResult
-from .state_engine import XMatchStateEngine, WORMBlockStore, EngineStepResult
+from .state_engine import (
+    XMatchStateEngine,
+    WORMBlockStore,
+    EngineStepResult,
+    MerkleInclusionProof,
+)
+from .multi_agent import (
+    AgentMemoryNode,
+    MemorySlot,
+    MergeReport,
+    MultiAgentContextMerger,
+)
 
 try:
-  from .triton_gate import TritonXMatchGate
+    from .triton_gate import TritonXMatchGate
 except ImportError:
-  TritonXMatchGate = None
+    TritonXMatchGate = None
 
 __all__ = [
     "XMatchGate",
@@ -25,4 +36,9 @@ __all__ = [
     "XMatchStateEngine",
     "WORMBlockStore",
     "EngineStepResult",
+    "MerkleInclusionProof",
+    "AgentMemoryNode",
+    "MemorySlot",
+    "MergeReport",
+    "MultiAgentContextMerger",
 ]
