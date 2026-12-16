@@ -34,15 +34,15 @@ res = gate.select(
 )
 # res.chunks preserves ascending document order; inspect res.active_group and res.used_fallback
 ```
+**Public Stanford `CoQA` Benchmark (`stanfordnlp/coqa` — `150` real human multi-turn queries across `478` chunks, `all-MiniLM-L6-v2`):**
+* **Follow-Up Turns (`T2–T6`) Top-1 recall (`125` turns):** **`62.4%` (`78/125`)** vs. **`39.2%` (`49/125`)** for stateless Cosine Top-1 (**`+23.2` pts**).
+* **Overall Document Top-1 recall (`150` turns):** **`62.7%` (`94/150`)** vs. **`43.3%` (`65/150`)** (**`+19.4` pts**).
+* **Overall Document Top-3 recall (`150` turns):** **`72.7%` (`109/150`)** vs. **`54.0%` (`81/150`)** (**`+18.7` pts**, `0/150` fallbacks, `2.45 ms`/turn).
 
-**500-Chunk `all-MiniLM-L6-v2` Ambiguity Benchmark (10 Competing Subsystems):**
+**500-Chunk Multi-Subsystem Ambiguity Benchmark (`10` competing services, `all-MiniLM-L6-v2`):**
 * **Ambiguous pronoun-only follow-up Top-1 recall (`18` turns):** **`100.0%` (`18/18`)** vs. **`11.1%` (`2/18`)** for stateless Cosine Top-1.
 * **Mid-thread topic switch + post-switch follow-ups (`15` turns):** **`100.0%` (`15/15`)** without manual `gate.reset()`.
 * **Trade-offs:** `group_boost` requires meaningful `group_ids` (document/section IDs); without `group_ids`, `XMatchRAGFilter` falls back to per-chunk salience. On small candidate sets, `res.used_fallback` fires frequently—measure it rather than hiding it.
-
-* **Public Stanford `CoQA` Benchmark (`150` real human multi-turn queries across `478` chunks, `all-MiniLM-L6-v2`):**
-  * **Follow-Up Turns (`T2–T6`) Top-1 recall:** **`62.4%` (`78/125`)** vs. **`39.2%` (`49/125`)** for stateless Cosine Top-1 (**`+23.2` pts**).
-  * **Overall Top-3 recall (`150` turns):** **`72.7%` (`109/150`)** vs. **`54.0%` (`81/150`)** (**`+18.7` pts**, `0/150` fallbacks, `2.45 ms`/turn).
 
 ### 2. Multi-Agent Relational Context Merger (`MultiAgentContextMerger`)
 Deduplicates shared facts across collaborating agents, enforces strict `max_tokens` budgets by wrapping cold slots into a `Dump Ring` + `WORMBlockStore`, and recovers evicted context on follow-up turns:
