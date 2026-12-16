@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import heapq
 from typing import Callable, Sequence
 import numpy as np
 
@@ -67,11 +68,11 @@ class XMatchRAGFilter:
         return vecs @ self._proj
 
     def _trim_state(self) -> None:
-        if len(self._salience) <= self.max_state:
-            return
         overflow = len(self._salience) - self.max_state
-        coldest = sorted(self._salience, key=self._salience.__getitem__)[:overflow]
-        for cid in coldest:
+        if overflow <= 0:
+            return
+        coldest = heapq.nsmallest(overflow, self._salience.items(), key=lambda kv: kv[1])
+        for cid, _ in coldest:
             del self._salience[cid]
 
     def select(
@@ -112,7 +113,6 @@ class XMatchRAGFilter:
 
         raw_align = np.clip(c_vecs @ q_vec, 0.0, 1.0)
 
-        # Detect explicit topic switch on raw query alignment to attenuate prior group lock
         eff_alpha = self.alpha
         if group_ids is not None and self._active_group is not None:
             top_raw_idx = int(np.argmax(raw_align))
@@ -123,15 +123,20 @@ class XMatchRAGFilter:
                 eff_alpha = min(self.alpha, 0.25)
 
         for cid in list(self._salience):
-            self._salience[cid] *= self.fade
+            decayed = self._salience[cid] * self.fade
+            if decayed < 0.02:
+                del self._salience[cid]
+            else:
+                self._salience[cid] = decayed
 
-        sal = np.empty(total, dtype=np.float32)
-        for i, cid in enumerate(ids):
-            prev = self._salience.get(cid, 0.0)
-            blended = self.fade * prev + (1.0 - self.fade) * float(raw_align[i])
-            eff = max(blended, float(raw_align[i]))
-            self._salience[cid] = eff
-            sal[i] = eff
+        sal = raw_align.copy()
+        if self._salience:
+            for i, cid in enumerate(ids):
+                prev = self._salience.get(cid)
+                if prev is not None:
+                    blended = self.fade * prev + (1.0 - self.fade) * float(raw_align[i])
+                    if blended > sal[i]:
+                        sal[i] = blended
 
         target_min = min(self.min_keep, total)
         l3_idx = np.where(sal > self.capacity)[0]
@@ -159,7 +164,10 @@ class XMatchRAGFilter:
         top_scored_idx = int(cand_idx[top_local[0]])
         chosen = sorted(int(cand_idx[i]) for i in top_local)
 
-        # Layer-4 RAM Group Coupling + Competitive Lateral Inhibition
+        # Persist only warm/selected items into bounded _salience (avoids O(N log N) cold churn)
+        for idx in chosen:
+            self._salience[ids[idx]] = float(sal[idx])
+
         win_group = group_ids[top_scored_idx] if group_ids is not None else None
         if group_ids is not None and win_group is not None:
             if self._active_group is not None and win_group != self._active_group:
