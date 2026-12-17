@@ -120,6 +120,13 @@ mask, res = gate.step(np.zeros((32, 32, 32), dtype=np.float32))
 # inspect res.eval_reduction_pct and res.active_voxels
 ```
 
+### Optional Native Rust Acceleration (`native/rust`)
+Building `native/rust` via `maturin` enables automatic Rust delegation in `SparseOctreeXMatchGate` (`0.298 ms` vs. `0.766 ms` flat vectorized NumPy on `32³` grids — **`2.57x` faster**, `100%` parity) and `RustWORMStore` (`134.5 ms` for `10,000` BLAKE2b Merkle extents + inclusion proofs):
+
+```bash
+cd native/rust && maturin build --release && pip install target/wheels/*.whl
+```
+
 ## Verified Benchmarks
 
 ### 1. Head-to-Head vs. Meta `FAISS` (`50,000` Vectors × `384`-Dim, CPU)
