@@ -1,9 +1,10 @@
 use blake2::digest::{Update, VariableOutput};
 use blake2::Blake2bVar;
-use numpy::{IntoPyArray, PyArray3, PyReadonlyArray3};
+use numpy::{IntoPyArray, PyArray3, PyArrayMethods, PyReadonlyArray3, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 use std::f32::consts::{PI, TAU};
+use std::fmt::Write;
 
 #[inline]
 fn blake2b_12_hex(input: &[u8]) -> String {
@@ -13,7 +14,6 @@ fn blake2b_12_hex(input: &[u8]) -> String {
     hasher.finalize_variable(&mut buf).expect("finalize 12 bytes");
     let mut hex = String::with_capacity(24);
     for b in buf {
-        use std::fmt::Write;
         let _ = write!(&mut hex, "{:02x}", b);
     }
     hex
@@ -110,7 +110,6 @@ impl RustSparseOctreeGate {
                     let ys = by * b;
                     let zs = bz * b;
 
-                    // Level 0: peak differential phase strain across macro-block
                     let mut peak: f32 = 0.0;
                     for dx in 0..b {
                         let base_x = (xs + dx) * stride_x;
@@ -130,7 +129,6 @@ impl RustSparseOctreeGate {
                     self.coarse_salience[block_idx] = blended;
                     let eff = blended.max(peak);
 
-                    // Level 1: subdivide ONLY if macro-block trips coarse_tol
                     if eff > self.coarse_tol {
                         coarse_active += 1;
                         fine_evals += b * b * b;
@@ -154,9 +152,9 @@ impl RustSparseOctreeGate {
 
         let total_voxels = (g * g * g) as f32;
         let total_ops = ((c * c * c) + fine_evals) as f32;
-        let reduction_pct = ((1.0 - total_ops / total_voxels) * 100.0 * 100.0).round() / 100.0;
+        let reduction_pct = ((1.0 - total_ops / total_voxels) * 10000.0).round() / 100.0;
 
-        let arr = PyArray3::from_vec(py, fine_mask).reshape([g, g, g])?;
+        let arr = fine_mask.into_pyarray(py).reshape([g, g, g])?;
         Ok((
             arr,
             coarse_active,
@@ -175,7 +173,6 @@ impl RustSparseOctreeGate {
 #[pyclass]
 pub struct RustWORMStore {
     leaf_hashes: Vec<String>,
-    records_json: Vec<String>,
     tip_hash: String,
     log_prime_sum: f64,
 }
@@ -186,7 +183,6 @@ impl RustWORMStore {
     fn new() -> Self {
         Self {
             leaf_hashes: Vec::new(),
-            records_json: Vec::new(),
             tip_hash: "GENESIS_00000000".to_string(),
             log_prime_sum: 0.0,
         }
@@ -214,7 +210,6 @@ impl RustWORMStore {
         );
         let h = blake2b_12_hex(raw.as_bytes());
         self.leaf_hashes.push(h.clone());
-        self.records_json.push(raw);
         self.tip_hash = h.clone();
         self.log_prime_sum += (prime_modulus.max(2) as f64).ln();
         h
