@@ -2,7 +2,7 @@
 - Live Browser Demo: https://huggingface.co/spaces/GetRektScrub69/xmatch-gate
 - PyPI Package: https://pypi.org/project/xmatch-gate/
 - Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
-* **Architecture Specification (Edition V12.1 PDF):** [docs/Vortex_Mesh_V12.1.pdf](docs/Vortex_Mesh_V12.1.pdf)
+* **Architecture & Physics Specification (Edition V12.2 PDF):** [docs/Vortex_Mesh_V12.2.pdf](docs/Vortex_Mesh_V12.2.pdf)
 
 A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
 
