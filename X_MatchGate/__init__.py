@@ -21,6 +21,7 @@ from .novelty import InverseXMatchGate
 from .distributed import CoprimeSyncNode, SyncPacket
 from .tickless import TicklessXMatchScheduler, WakeEventResult
 from .octree3d import SparseOctreeXMatchGate, OctreeStepResult
+from .livelock import AgentLivelockGuard, GuardStepResult
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -52,4 +53,6 @@ __all__ = [
     "WakeEventResult",
     "SparseOctreeXMatchGate",
     "OctreeStepResult",
+    "AgentLivelockGuard",
+    "GuardStepResult",
 ]
