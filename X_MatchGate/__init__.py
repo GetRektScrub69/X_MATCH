@@ -30,6 +30,11 @@ from .relational import (
     RelationalMergeEngine,
 )
 from .governor import GravitationalRateGovernor, GovernorDecision
+from .bridge import (
+    StraddlingPacket,
+    BridgeMatchResult,
+    BoundaryBridge,
+)
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -71,4 +76,7 @@ __all__ = [
     "RelationalMergeEngine",
     "GravitationalRateGovernor",
     "GovernorDecision",
+    "StraddlingPacket",
+    "BridgeMatchResult",
+    "BoundaryBridge",
 ]
