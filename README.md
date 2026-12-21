@@ -4,6 +4,25 @@
 - Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
 * **Architecture & Physics Specification (Edition V12.2 PDF):** [docs/Vortex_Mesh_V12.2.pdf](docs/Vortex_Mesh_V12.2.pdf)
 
+### Verified Benchmarks (`Edition V12.2` Suite — `v2.0.0`)
+
+| Module | `Edition V12.2` Rule | Benchmark & Dataset | Verified Result |
+| :--- | :--- | :--- | :--- |
+| **`XMatchRAGFilter`** | `L1` fade + Layer-4 `RAM` group coupling | Public **Stanford `CoQA`** (`150` real multi-turn queries, `478` chunks) | **`62.4%` vs. `39.2%`** follow-up Top-1 (**`+23.2` pts**); **`72.7%` vs. `54.0%`** Top-3 |
+| **`XMatchRAGFilter`** | Lateral inhibition on topic pivots | `500`-chunk multi-subsystem ambiguity (`10` services, `all-MiniLM-L6-v2`) | **`100.0%` (`18/18`) vs. `11.1%` (`2/18`)** follow-up Top-1; **`100.0%`** post-switch |
+| **`MultiAgentContextMerger`** | Bounded `RAM` + Dump Ring spillover | Multi-agent context merge under strict `max_tokens=200` budget | **`150/200` tokens** held (`-25%` overhead) + zero-loss Dump Ring recovery |
+| **`WORMBlockStore`** | Quiet-window `Recycle` + Merkle horizon | `5,000` events + `10,000`-extent `BLAKE2b` binary Merkle tree | **`-99.92%` disk writes** (`4` vs. `5,000`); **`750 B`** `O(log₂ N)` inclusion proofs |
+| **`InverseXMatchGate`** | Inverted `L2` congruence novelty gate | `500`-event anomaly stream (`480` routine + `20` zero-day spikes) | **`100.0%` (`20/20`)** zero-day recall; **`0.00%` (`0/480`)** false positives |
+| **`CoprimeSyncNode`** | Shared coprime seed (`P = 7,429`) `0-RTT` | `1,000`-tick distributed edge sync (`Edge_Sydney` $\leftrightarrow$ `Edge_Tokyo`) | **`-99.41%` packets** (`6` vs. `1,018`); **`-99.06%` bandwidth**; `0` silent drift |
+| **`TicklessXMatchScheduler`** | Closed-form exponential decay jump | `1,000,000` virtual ticks (`1,000s` @ `1 kHz`) with sparse bursts | **`-99.9993%` wakeups** (`7` vs. `1,000,000`); **`1,198x` faster** (`0.42 ms` vs. `508.3 ms`) |
+| **`SparseOctreeXMatchGate`** | `4³ -> 32³` coarse-to-fine carrier pruning | `32³` (`32,768`-voxel) volumetric field (`native/rust` `xmatch_native`) | **`-88.87%` voxel ops**; **`2.57x` faster** than flat vectorized NumPy (`100%` parity) |
+| **`AgentLivelockGuard`** | `Appendix B` Attractor 2 spiral breaker | `20` agent trajectories (`10` healthy workflows + `10` retry/ping-pong loops) | **`100.0%` (`10/10`)** spirals caught in avg `4.0` steps (`55,000` tokens saved); `0%` FP |
+| **`SphericalXMatchGate`** | Geodesic Voronoi caps on $S^{d-1}$ | `10,000` unit-normalized `384`-dim vectors (`64` geodesic caps) | **`-87.02%` dot products**; **`4.33x` faster** than brute-force cosine |
+| **`RelationalMergeEngine`** | `{0, 1, 2, 3}` relational collision algebra | `all-MiniLM-L6-v2` contradiction, duplicate, orthogonal & causal pairs | Deterministic **`0` (Annihilate), `1` (Fuse), `2` (Coexist), `3` (Entangle)** resolution |
+| **`GravitationalRateGovernor`** | Carrier clock-dilation & refractive deflection | `200`-tick traffic storm (`100` critical + `262` background requests) | **`100.0%` (`100/100`)** critical requests saved vs. `85.0%` FIFO (`0` OOM locks) |
+| **`BoundaryBridge`** | `Appendix B.2` boundary-straddling invariants | Cross-space `384d` Edge $\leftrightarrow$ `1536d` Cloud retrieval (`500` docs, `25` topics) | **`100.0%` (`100/100`)** Top-1 & Top-5 recall with **zero corpus re-embedding** (`-81.2%` bytes) |
+
+
 A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
 
 Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
@@ -170,6 +189,19 @@ from X_MatchGate import GravitationalRateGovernor
 gov = GravitationalRateGovernor(base_delay_ms=5.0, fade=0.92, capacity_mass=12.0)
 dec = gov.step(load_units=1.4, priority=0.90, drain_units=0.65)
 # inspect dec.admitted, dec.refracted, and dec.recommended_delay_ms
+```
+
+### 12. Boundary-Straddling Cross-Dimension Translator (`BoundaryBridge`)
+Translates queries and context slots across mismatched embedding spaces (`384d` Edge \(\leftrightarrow\) `1536d` Cloud) using calibrated parallel anchors and coprime residue tags with zero corpus re-embedding (`100.0%` cross-space Top-1 recall, `-81.2%` wire bytes):
+
+```python
+from X_MatchGate import BoundaryBridge
+
+bridge = BoundaryBridge("Edge_384d", "Cloud_1536d")
+bridge.calibrate(anchors_384d, anchors_1536d)
+pkt = bridge.emit_straddling_packet(query_384d, from_clade="Edge_384d")
+res = bridge.receive_and_match(pkt, cloud_corpus_1536d, top_k=5)
+# inspect res.matched_indices, res.scores, and res.bandwidth_saved_pct
 ```
 
 ## Verified Benchmarks
