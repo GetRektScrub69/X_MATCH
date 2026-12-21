@@ -23,6 +23,12 @@ from .tickless import TicklessXMatchScheduler, WakeEventResult
 from .octree3d import SparseOctreeXMatchGate, OctreeStepResult
 from .livelock import AgentLivelockGuard, GuardStepResult
 from .spherical import SphericalXMatchGate, SphericalSearchResult
+from .relational import (
+    MergeMode,
+    RelationalSlot,
+    CollisionOutcome,
+    RelationalMergeEngine,
+)
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -58,4 +64,8 @@ __all__ = [
     "GuardStepResult",
     "SphericalXMatchGate",
     "SphericalSearchResult",
+    "MergeMode",
+    "RelationalSlot",
+    "CollisionOutcome",
+    "RelationalMergeEngine",
 ]
