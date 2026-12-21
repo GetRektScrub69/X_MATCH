@@ -29,6 +29,7 @@ from .relational import (
     CollisionOutcome,
     RelationalMergeEngine,
 )
+from .governor import GravitationalRateGovernor, GovernorDecision
 
 try:
     from .triton_gate import TritonXMatchGate
@@ -68,4 +69,6 @@ __all__ = [
     "RelationalSlot",
     "CollisionOutcome",
     "RelationalMergeEngine",
+    "GravitationalRateGovernor",
+    "GovernorDecision",
 ]
