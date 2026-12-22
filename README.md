@@ -2,7 +2,7 @@
 - Live Browser Demo: https://huggingface.co/spaces/GetRektScrub69/xmatch-gate
 - PyPI Package: https://pypi.org/project/xmatch-gate/
 - Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
-* **Theoretical Physics Preprint (Geodesic $S^2$ Formulation PDF):** [docs/Unitary_Phase_Strain_S2.pdf](docs/Unitary_Phase_Strain_S2.pdf)
+- Theoretical Physics Preprint (Geodesic S² Formulation PDF): [docs/Unitary_Phase_Strain_S2.pdf](docs/Unitary_Phase_Strain_S2.pdf)
 
 ### Verified Benchmarks (`Edition V12.2` Suite — `v2.0.0`)
 
@@ -25,7 +25,7 @@
 
 A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
 
-Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.0)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
+Originated from the *Data-Fade Vortex-Mesh Model (Edition V12.2 / Geodesic S² Formulation)*, `X_MATCH` replaces dense every-tick vector updates and exhaustive VRAM scans with a closed hardware-style switching loop (`L1 → RAM → L2 → L3 → L1`).
 
 ## Production Primitives (`2.0.0`)
 
@@ -79,9 +79,9 @@ joint, report = merger.merge(auth_agent, db_agent)
 recovered_id = merger.recycle_followup(joint, query_group="db")
 ```
 
-### 3. Bounded \(O(1)\) State Engine & Merkle WORM Block Store (`XMatchStateEngine`)
+### 3. Bounded O(1) State Engine & Merkle WORM Block Store (`XMatchStateEngine`)
 
-Crash-safe NDJSON disk persistence (`worm_path`), quiet-window coprime critical-patch recycling (`-99.92%` IOPS saved across 5,000 events), and \(O(\log_2 N)\) stateless Merkle inclusion proofs (`750 bytes` across `10,000` records). See [`examples/siem_worm_audit.py`](examples/siem_worm_audit.py):
+Crash-safe NDJSON disk persistence (`worm_path`), quiet-window coprime critical-patch recycling (`-99.92%` IOPS saved across 5,000 events), and O(log₂ N) stateless Merkle inclusion proofs (`750 bytes` across `10,000` records). See [`examples/siem_worm_audit.py`](examples/siem_worm_audit.py):
 
 ```python
 from X_MatchGate import WORMBlockStore, XMatchStateEngine
@@ -117,7 +117,7 @@ if pkt is not None:
 ```
 
 ### 6. Tickless Event-Driven Wake Scheduler (`TicklessXMatchScheduler`)
-Replaces \(O(T)\) polling loops with \(O(1)\) closed-form exponential decay jumps (`-99.9993%` CPU wakeups and `1,198x` faster than polling across 1,000,000 virtual ticks) and analytical cooldown wakeup prediction:
+Replaces O(T) polling loops with O(1) closed-form exponential decay jumps (`-99.9993%` CPU wakeups and `1,198x` faster than polling across 1,000,000 virtual ticks) and analytical cooldown wakeup prediction:
 
 ```python
 from X_MatchGate import TicklessXMatchScheduler
@@ -158,7 +158,7 @@ res = guard.observe_step("sql_query", "SELECT * FROM missing", status="error", r
 ```
 
 ### 9. Geodesic Spherical Embedding Gate (`SphericalXMatchGate`)
-Partitions L₂-normalized embeddings onto manifold-fitted geodesic Voronoi caps on \(S^{d-1}\) (`-87.02%` dot products and `4.33x` faster than brute-force cosine across 10,000 384-dim vectors):
+Partitions L₂-normalized embeddings onto manifold-fitted geodesic Voronoi caps on S^(d-1) (`-87.02%` dot products and `4.33x` faster than brute-force cosine across 10,000 384-dim vectors):
 
 ```python
 from X_MatchGate import SphericalXMatchGate
@@ -192,7 +192,7 @@ dec = gov.step(load_units=1.4, priority=0.90, drain_units=0.65)
 ```
 
 ### 12. Boundary-Straddling Cross-Dimension Translator (`BoundaryBridge`)
-Translates queries and context slots across mismatched embedding spaces (`384d` Edge \(\leftrightarrow\) `1536d` Cloud) using calibrated parallel anchors and coprime residue tags with zero corpus re-embedding (`100.0%` cross-space Top-1 recall, `-81.2%` wire bytes):
+Translates queries and context slots across mismatched embedding spaces (`384d` Edge ↔ `1536d` Cloud) using calibrated parallel anchors and coprime residue tags with zero corpus re-embedding (`100.0%` cross-space Top-1 recall, `-81.2%` wire bytes):
 
 ```python
 from X_MatchGate import BoundaryBridge
