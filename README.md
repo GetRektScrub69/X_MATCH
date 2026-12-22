@@ -2,7 +2,7 @@
 - Live Browser Demo: https://huggingface.co/spaces/GetRektScrub69/xmatch-gate
 - PyPI Package: https://pypi.org/project/xmatch-gate/
 - Academic Citation (Zenodo DOI): https://doi.org/10.5281/zenodo.25003487
-* **Architecture & Physics Specification (Edition V12.2 PDF):** [docs/Vortex_Mesh_V12.2.pdf](docs/Vortex_Mesh_V12.2.pdf)
+* **Theoretical Physics Preprint (Geodesic $S^2$ Formulation PDF):** [docs/Unitary_Phase_Strain_S2.pdf](docs/Unitary_Phase_Strain_S2.pdf)
 
 ### Verified Benchmarks (`Edition V12.2` Suite — `v2.0.0`)
 
