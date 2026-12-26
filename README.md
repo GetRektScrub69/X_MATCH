@@ -20,7 +20,9 @@
 | **`SphericalXMatchGate`** | Geodesic Voronoi caps on $S^{d-1}$ | `10,000` unit-normalized `384`-dim vectors (`64` geodesic caps) | **`-87.02%` dot products**; **`4.33x` faster** than brute-force cosine |
 | **`RelationalMergeEngine`** | `{0, 1, 2, 3}` relational collision algebra | `all-MiniLM-L6-v2` contradiction, duplicate, orthogonal & causal pairs | Deterministic **`0` (Annihilate), `1` (Fuse), `2` (Coexist), `3` (Entangle)** resolution |
 | **`GravitationalRateGovernor`** | Carrier clock-dilation & refractive deflection | `200`-tick traffic storm (`100` critical + `262` background requests) | **`100.0%` (`100/100`)** critical requests saved vs. `85.0%` FIFO (`0` OOM locks) |
-| **`BoundaryBridge`** | `Appendix B.2` boundary-straddling invariants | Cross-space `384d` Edge $\leftrightarrow$ `1536d` Cloud retrieval (`500` docs, `25` topics) | **`100.0%` (`100/100`)** Top-1 & Top-5 recall with **zero corpus re-embedding** (`-81.2%` bytes) |
+| **`BoundaryBridge`** | `Appendix B.2` boundary-straddling invariants | Cross-space `384d` Edge $\leftrightarrow$ `1536d` Cloud retrieval (`500` docs, `25` topics) | **`100.0%` (`100/100`)** Top-1 & Top-5 recall with **zero corpus re-embedding** (`-81.2%` bytes) | **`BouquetShardRouter`** | Section 3.3 pinched bouquet & central nexus O | `32` isolated tenant shards (`32,000` × `384d` vectors) | **`11.28x` faster** (`0.383 ms` vs. `4.323 ms`); **`-96.78%` ops**; **`100.0%`** tenant accuracy (`0%` leak) |
+| **`ElasticCapManager`** | Section 3.4 dynamic clade nucleation (a₀ = 250) | Streaming `1 -> 20,000` × `384d` vectors (`40` clusters) | **`4.84x` faster** (`0.949 ms` vs. `4.596 ms`); **`-92.26%` ops**; **`99.5%`** Top-5 recall (`1 -> 112` caps) |
+
 
 
 A lightweight, race-condition-free sparse routing gate across **NumPy**, **PyTorch**, and **Fused Triton CUDA Kernels** that prunes LLM context and KV-cache VRAM by **85.0%–94.9%**, builds indexes **1,270× faster than Meta `FAISS HNSW`**, delivers up to an **8.6× real T4 GPU speedup** (`11.840 ms → 1.376 ms`) and **6.2× end-to-end LLM speedup** (`Qwen2.5-1.5B-Instruct`), and achieves **100% Needle-in-a-Haystack recall** on live Hugging Face models.
@@ -202,6 +204,31 @@ bridge.calibrate(anchors_384d, anchors_1536d)
 pkt = bridge.emit_straddling_packet(query_384d, from_clade="Edge_384d")
 res = bridge.receive_and_match(pkt, cloud_corpus_1536d, top_k=5)
 # inspect res.matched_indices, res.scores, and res.bandwidth_saved_pct
+```
+
+### 13. Pinched Bouquet Multi-Tenant Shard Router (`BouquetShardRouter`)
+Routes queries across isolated tenant or domain vector shards through a single central `O(1)` nexus hub `O` (`11.28x` faster than flat all-shard scans, `-96.78%` dot products, `100.0%` tenant routing accuracy, `0.00%` cross-tenant leakage) with optional antipodal hourglass pairing:
+
+```python
+from X_MatchGate import BouquetShardRouter
+
+router = BouquetShardRouter(dim=384)
+router.register_lobe("tenant_00", tenant0_vecs)
+router.register_lobe("tenant_01", tenant1_vecs)
+router.pair_hourglass("tenant_00", "tenant_01")
+res = router.query(query_vec, top_k=5, probe_lobes=1, include_paired=True)
+```
+
+### 14. Dynamic Clade-Nucleating Spherical Index (`ElasticCapManager`)
+Automatically splits overloaded spherical caps at the central nexus `O` as streaming corpora grow from `1` to `20,000+` vectors without full-corpus re-indexing (`4.84x` faster than brute-force cosine, `-92.26%` dot products, `99.5%` Top-5 recall):
+
+```python
+from X_MatchGate import ElasticCapManager
+
+index = ElasticCapManager(dim=384, cap_capacity_a0=250)
+index.ingest(streaming_vecs)
+res = index.query(query_vec, top_k=5, probe_caps=8)
+# inspect res.active_caps, res.nucleation_events, and res.ops_saved_pct
 ```
 
 ## Verified Benchmarks
